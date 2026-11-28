@@ -131,8 +131,8 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
   const pkgs = mkdtempSync(join(tmpdir(), 'deploy-src-'))
   try {
     source(pkgs, {
-      'haiccing/base': { 'runtime/.layer.json': { mode: 'atomic' }, 'runtime/kind.json': { kind: 'base' }, 'runtime/hooks/boot/base.json': ['x/y'], 'inbox/.layer.json': { mode: 'non-atomic' } },
-      'haiccing/target': { '/scripts/hello.haicc': 'crud/read .\n', 'main/.layer.json': { mode: 'atomic' }, 'runtime/kind.json': { kind: 'target' }, 'packages/.layer.json': { mode: 'replicated', packages: ['haiccing/base', 'haiccing/target'] } }
+      'haiccing/base': { 'runtime/.layer.json': { mode: 'atomic' }, 'runtime/kind.json': { kind: 'base' }, 'runtime/hooks/boot/base.json': ['x/y'], 'inbox/.layer.json': { mode: 'non-atomic' }, 'avro/.layer.json': { mode: 'non-atomic' }, 'avro/registry/link.json': { uri: 'the-base-one' } },
+      'haiccing/target': { '/scripts/hello.haicc': 'crud/read .\n', 'main/.layer.json': { mode: 'atomic' }, 'runtime/kind.json': { kind: 'target' }, 'avro/registry/link.json': { uri: 'local/avro-registry' }, 'packages/.layer.json': { mode: 'replicated', packages: ['haiccing/base', 'haiccing/target'] } }
     })
     const dir = await parent(work, [parseSource(`folder:${pkgs}`)])
     const backend = p2pgitBackend(join(dir, '.git'), { fs })
@@ -160,10 +160,11 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
     const linked = await linkOf('host')
     t.ok(existsSync(join(host, '.git')), 'placed by its unique URI, side by side with its parent: <work>/mrepos/local/host')
     t.absent(existsSync(join(dir, 'main')), 'nothing of it inside the parent\'s folder')
-    t.alike(Object.keys(linked.layers).sort(), ['inbox', 'main', 'packages', 'runtime'], 'the layers of every listed package')
+    t.alike(Object.keys(linked.layers).sort(), ['avro', 'inbox', 'main', 'packages', 'runtime'], 'the layers of every listed package')
     const child = openRepo(p2pgitBackend(join(host, '.git'), { fs }))
     t.alike(json(await child.read('/runtime/kind.json')), { kind: 'target' }, 'its runtime config: the last package\'s, the one that defines the mrepo')
     t.is(await child.read('/runtime/hooks/boot/base.json').catch(() => null), null, 'runtime config from the last package only: another\'s is not laid in')
+    t.alike(json(await child.read('/avro/registry/link.json')), { uri: 'local/avro-registry' }, 'the link to the schema registry: its setup\'s, the last package\'s only, as runtime config')
     t.ok(await child.read('/runtime/.layer.json').then(() => true, () => false), 'the runtime layer itself is structure: from whichever package brings it')
     t.alike(linked.packages, ['haiccing/base', 'haiccing/target'], 'its packages, in order')
     t.is(statSync(join(work, 'packages', 'haiccing', 'base.bundle')).ino, statSync(join(host, 'packages', 'haiccing', 'base.bundle')).ino, 'each linked from the store')
