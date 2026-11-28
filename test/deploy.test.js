@@ -102,6 +102,21 @@ test('the sources: local folders only, trusted as given: github refused; a bundl
   } finally { for (const d of [pkgs, work]) rmSync(d, { recursive: true, force: true }) }
 })
 
+test('the link to the schema registry: laid in from the package that defines the mrepo only; one an earlier package carries, not', async (t) => {
+  const pkgs = mkdtempSync(join(tmpdir(), 'lay-src-'))
+  const store = mkdtempSync(join(tmpdir(), 'lay-store-'))
+  const into = mkdtempSync(join(tmpdir(), 'lay-into-'))
+  try {
+    source(pkgs, {
+      'haiccing/base': { 'avro/.layer.json': { mode: 'non-atomic' }, 'avro/registry/link.json': { uri: 'local/avro-registry' } },
+      'haiccing/registry': { 'packages/.layer.json': { mode: 'replicated', packages: ['haiccing/base', 'haiccing/registry'] } }
+    })
+    lay({ store, sources: [parseSource(`folder:${pkgs}`)], target: 'haiccing/registry', into })
+    t.ok(existsSync(join(into, 'avro', '.layer.json')), 'the avro layer itself: structure, from whichever package brings it')
+    t.absent(existsSync(join(into, 'avro', 'registry', 'link.json')), 'the link an earlier package carries: not laid in (the registry\'s case: its package carries none)')
+  } finally { for (const d of [pkgs, store, into]) rmSync(d, { recursive: true, force: true }) }
+})
+
 test('documents: store: the list laid in and placed, nothing more: its info extraction reads the store; documents anything else refused', async (t) => {
   const pkgs = mkdtempSync(join(tmpdir(), 'documents-src-'))
   const into = mkdtempSync(join(tmpdir(), 'documents-into-'))
