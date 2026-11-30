@@ -9,7 +9,6 @@ import { relink, LINKS, LINK_TYPE } from 'mrepo-base-xpath'
 import { install, origin, targetOf } from '../../internal/install/index.js'
 import { placeScripts } from '../../internal/fetch/index.js'
 import { child } from '../../internal/child.js'
-import { deployPair } from '../../internal/pair/index.js'
 
 // (link: the key of the link, when it has one already: a redeploy keeps it)
 export async function deploy (exec, { uri, args = [], flags = {} }, { link: kept = null } = {}) {
@@ -71,7 +70,7 @@ export async function deploy (exec, { uri, args = [], flags = {} }, { link: kept
     // platform (its commission there); here its link, its folder the one
     // in the container's home that this host forwards to.
     if (pair) {
-      const { folder, ...made } = await deployPair(exec, c, { target, sources })
+      const { folder, ...made } = await (await import('../../internal/pair/index.js')).deployPair(exec, c, { target, sources })
       Object.assign(record, { folder, ...made })
       await write()
       return `Deployed ${c.at} as ${c.mrepo}, from ${target}, in the container ${made.container.name}.`

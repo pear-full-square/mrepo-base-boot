@@ -4,7 +4,6 @@ import { stop, decommission } from 'mrepo-base-runtime'
 import { pathOf } from 'mycelium-topic-folder'
 import { relink, LINKS } from 'mrepo-base-xpath'
 import { child } from '../../internal/child.js'
-import { teardownPair } from '../../internal/pair/index.js'
 
 export async function teardown (exec, { uri }) {
   const c = await child(exec, uri)
@@ -29,7 +28,7 @@ export async function teardown (exec, { uri }) {
     const d = await exec.step('decommission', r => `Its decommission asked of its runtime: ${r ? (r.ok ? r.decommission : r.error) : 'its runtime not answering'}.`, () => decommission({ repo: c.dir }))
     if (d && !d.ok) throw new Error(`not torn down: ${c.at}: its ${d.error}`)
   }
-  const pair = recorded.how === 'container' ? await teardownPair(exec, c, recorded) : null
+  const pair = recorded.how === 'container' ? await (await import('../../internal/pair/index.js')).teardownPair(exec, c, recorded) : null
   const stopped = pair ? null : await exec.step('runtime', r => (r ? `Its runtime stopped, pid ${r.pid} (${r.how}).` : 'No runtime of it running.'), () => stop({ repo: c.dir, pid: recorded.runtime?.pid }))
   if (!pair) await exec.step('folder', `Its folder removed: ${c.dir}.`, async () => rmSync(c.dir, { recursive: true, force: true }))
   // its link at its mount point (the node it was made at, its shortcut, its
