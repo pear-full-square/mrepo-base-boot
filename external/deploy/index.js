@@ -11,7 +11,7 @@ import { placeScripts } from '../../internal/fetch/index.js'
 import { child } from '../../internal/child.js'
 
 // (link: the key of the link, when it has one already: a redeploy keeps it)
-export async function deploy (exec, { uri, args = [], flags = {} }, { link: kept = null } = {}) {
+export async function deploy (exec, { uri, args = [] }, { link: kept = null } = {}) {
   const c = await child(exec, uri)
   // Idempotent: deployed already from the same package: allowed, a
   // warning, nothing done, answered with what is there. Another package
@@ -28,10 +28,9 @@ export async function deploy (exec, { uri, args = [], flags = {} }, { link: kept
   await c.above()
   // the rule: a unique URI never a prefix of another's
   await c.free()
-  // into a container (the flag: container): its own haicc install there
-  // runs it, this mrepo links it (internal/pair)
-  const pair = flags.container === true
-  if (!pair && existsSync(c.dir)) throw new Error(`in the way: ${c.dir}`)
+  // (a deploy into a container, a pair, comes back with the container
+  // package, when it is brought over)
+  if (existsSync(c.dir)) throw new Error(`in the way: ${c.dir}`)
   if (!args[0]) throw new Error('missing argument: package')
   const target = targetOf(args[0])
   // The store and the sources: the mapping the parent's packages manifest records.
@@ -48,7 +47,7 @@ export async function deploy (exec, { uri, args = [], flags = {} }, { link: kept
   // what is committed, so the deploy commits 'linked' before its later
   // ones).
   const mount = c.mount
-  const record = { key: link, uri: c.mrepo, at: c.at, how: pair ? 'container' : 'deployed', folder: pair ? null : c.folder, package: target }
+  const record = { key: link, uri: c.mrepo, at: c.at, how: 'deployed', folder: c.folder, package: target }
   const indexed = async value => { const rec = await relink(exec, [{ key: mount, value }]); exec.put(pathOf(LINKS, rec.offset), Buffer.from(JSON.stringify(rec) + '\n')) }
   const write = () => indexed(record)
   exec.put(c.node, Buffer.from('{}\n'))
@@ -66,15 +65,6 @@ export async function deploy (exec, { uri, args = [], flags = {} }, { link: kept
     await exec.commit?.('unlinked')
   }
   try {
-    // A pair: the container made, the child deployed in it by its own
-    // platform (its commission there); here its link, its folder the one
-    // in the container's home that this host forwards to.
-    if (pair) {
-      const { folder, ...made } = await (await import('../../internal/pair/index.js')).deployPair(exec, c, { target, sources })
-      Object.assign(record, { folder, ...made })
-      await write()
-      return `Deployed ${c.at} as ${c.mrepo}, from ${target}, in the container ${made.container.name}.`
-    }
     // Built at its place, <work>/mrepos/<unique URI>, the target's list
     // laid in, its packages placed; each package's scripts placed in the
     // install's scripts folder, where the haicc command reads them.
@@ -106,13 +96,11 @@ export async function deploy (exec, { uri, args = [], flags = {} }, { link: kept
     // Nothing of it left: what it deployed so far decommissioned, as it can
     // be; its runtime stopped; its folder removed; its link out.
     await exec.step('undone', `Nothing of it left: its runtime stopped, ${c.dir} removed, its link out.`, async () => {
-      if (!pair) {
-        // catch: what is left of it goes, whatever its decommission says
-        await decommission({ repo: c.dir }).catch(() => null)
-        // catch: and whatever its stop says
-        await stop({ repo: c.dir, pid: record.runtime?.pid ?? null }).catch(() => null)
-        rmSync(c.dir, { recursive: true, force: true })
-      }
+      // catch: what is left of it goes, whatever its decommission says
+      await decommission({ repo: c.dir }).catch(() => null)
+      // catch: and whatever its stop says
+      await stop({ repo: c.dir, pid: record.runtime?.pid ?? null }).catch(() => null)
+      rmSync(c.dir, { recursive: true, force: true })
       await unlink()
     })
     throw err

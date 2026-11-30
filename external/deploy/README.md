@@ -73,19 +73,10 @@ folder removed). The deploy names no service: the package decides. The
 wait is bounded (30 minutes): a solution's commission deploys a whole
 install.
 
-**Into a container** (the request's flag `container`, a routing
-directive): the child is deployed on another haicc install, the
-container's, and run there (`internal/pair`). The container is made from
-a plain image (`debian:bookworm-slim`); its haicc home is a folder of
-this host's, `<work>/containers/<unique URI>/`, mounted into it: this
-host's install copied in, its sources mounted read only at their own
-paths. It boots itself; the child is then deployed by the container's
-platform, its boot mrepo, at the same position and by the same unique
-URI. Here only its link: its node, its shortcut and its link in the
-index, `how: container`, its `folder` the child's in the container's home: commands
-for it are forwarded as to any linked mrepo, through its inbox and
-outbox folders. Answers `{ deployed, mrepo, package, container: { name,
-image } }`.
+**Into a container** (a pair: the request's flag `container`, the
+child run on the container's own haicc install, `internal/pair`): not
+here now; it comes back with the container package, when it is brought
+over.
 
 What it writes in the parent, first (step 2):
 
@@ -140,9 +131,6 @@ nothing of it inside this mrepo's folder.
 - The target lists no packages; its runtime does not start.
 - Its commission fails: `its commission failed: line <n>: ...`, nothing of
   it left.
-- Into a container: no haicc install beside the work folder; the
-  container not made, or not booted in time; the container's platform
-  refusing the deploy (`in the container: ...`). Nothing of it is left.
 
 ## Design
 
