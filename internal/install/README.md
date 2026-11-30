@@ -3,7 +3,7 @@
 Puts an mrepo in its folder from a target package's list: laid in, built, its packages placed.
 
 The three steps a deploy is made of, in one call, for whoever makes an
-mrepo: the boot protocol's deploy, and the container protocol's create.
+mrepo: the boot protocol's deploy.
 The runtime is not started here: that is the caller's.
 
 ## Signature

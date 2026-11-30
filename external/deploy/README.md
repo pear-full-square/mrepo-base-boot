@@ -74,9 +74,8 @@ wait is bounded (30 minutes): a solution's commission deploys a whole
 install.
 
 **Into a container** (a pair: the request's flag `container`, the
-child run on the container's own haicc install, `internal/pair`): not
-here now; it comes back with the container package, when it is brought
-over.
+child run on the container's own haicc install): not here now; it comes
+back with the container package, when it is brought over.
 
 What it writes in the parent, first (step 2):
 
