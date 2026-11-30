@@ -1,6 +1,6 @@
 # teardown
 
-Stops a child mrepo's runtime and removes the child, its link at its mount point (its node, its shortcut, its variant) and in the links layer's index.
+Stops a child mrepo's runtime and removes the child and its link, at its mount point and in the links' index.
 
 Its `decommission` first: its runtime asked to run its package's
 `decommission` hook, waited for (what it deployed torn down, the
