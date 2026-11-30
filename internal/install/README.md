@@ -22,7 +22,7 @@ The runtime is not started here: that is the caller's.
   before it is built, to change it.
 
 `origin(exec)` reads the store and the sources from the mrepo's own
-packages manifest: `{ store, sources, packages }`, `packages` the names
+packages manifest's latest record: `{ store, sources, packages }`, `packages` the names
 of its own, in order, the last the package that defines it.
 
 `targetOf(name)`: a package named fully qualified, `<org>/<package>`, as

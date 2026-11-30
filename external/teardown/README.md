@@ -1,6 +1,6 @@
 # teardown
 
-Stops a child mrepo's runtime and removes the child, its node, its shortcut and its link's record.
+Stops a child mrepo's runtime and removes the child, its link at its mount point (its node, its shortcut, its variant) and in the links layer's index.
 
 Its `decommission` first: its runtime asked to run its package's
 `decommission` hook, waited for (what it deployed torn down, the
@@ -10,7 +10,7 @@ SIGTERM, then SIGKILL, each waited for until the process has ended.
 
 ## A pair
 
-A child deployed into a container (its link's record `how: container`)
+A child deployed into a container (its link `how: container`)
 is not stopped here: the container's platform tears it down (a
 `boot/teardown` dropped into its boot mrepo's inbox, when the container
 runs, its decommission there), then its container and its folder are

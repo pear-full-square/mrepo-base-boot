@@ -1,6 +1,8 @@
 // teardown(exec, { uri }): the boot protocol's teardown (README.md beside it).
 import { rmSync } from 'bare-fs'
 import { stop, decommission } from 'mrepo-base-runtime'
+import { pathOf } from 'mycelium-topic-folder'
+import { relink, LINKS } from 'mrepo-base-xpath'
 import { child } from '../../internal/child.js'
 import { teardownPair } from '../../internal/pair/index.js'
 
@@ -30,10 +32,13 @@ export async function teardown (exec, { uri }) {
   const pair = recorded.how === 'container' ? await teardownPair(exec, c, recorded) : null
   const stopped = pair ? null : await exec.step('runtime', r => (r ? `Its runtime stopped, pid ${r.pid} (${r.how}).` : 'No runtime of it running.'), () => stop({ repo: c.dir, pid: recorded.runtime?.pid }))
   if (!pair) await exec.step('folder', `Its folder removed: ${c.dir}.`, async () => rmSync(c.dir, { recursive: true, force: true }))
-  // its link, the node it was made at, and what was local about it
+  // its link at its mount point (the node it was made at, its shortcut, its
+  // variant) and in the links' index (the helper, by its mount point)
   exec.remove(c.links)
   exec.remove(c.node)
-  if (recorded.link && await exec.find(c.local(recorded.link)) !== null) exec.remove(c.local(recorded.link))
+  const rec = await relink(exec, [{ key: c.mount, value: null }])
+  exec.put(pathOf(LINKS, rec.offset), Buffer.from(JSON.stringify(rec) + '\n'))
+  await exec.runtime.variant(c.mount, null)
   return pair
     ? `Torn down ${c.at} (${c.mrepo}): its container ${pair.container?.name ?? pair.container} removed, its link out.`
     : `Torn down ${c.at} (${c.mrepo}): ${stopped ? `its runtime stopped, pid ${stopped.pid}` : 'no runtime of it running'}, its folder removed, its link out.`
