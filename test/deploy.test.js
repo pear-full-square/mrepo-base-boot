@@ -11,7 +11,7 @@ import Bundle from 'bare-bundle'
 import { openRepo, writer, p2pgitBackend } from 'mycelium-git'
 import { asked, drop, layer, outboxOf, OUTBOX_LAYER, IDENTITY, SERVICE_STATE, manifestOf } from 'mrepo-base-request'
 import { nameOf, latest, pathOf } from 'mycelium-topic-folder'
-import { links, relink, LINKS, LINK_TYPE } from 'mrepo-base-xpath'
+import { query, linksOf, relinked, LINKS, LINK_TYPE } from 'mrepo-base-xpath'
 import { ask } from 'mrepo-base-runtime'
 import { spawn, spawnSync } from 'bare-subprocess'
 import process from 'bare-process'
@@ -40,11 +40,16 @@ function source (dir, packages) {
 // A laid record of the registry link, as a package's setup carries it.
 const LINKED = uri => ({ topic: '/avro/registry/link', key: null, offset: null, timestamp: '2026-11-30T00:00:00.000Z', headers: { valueType: 'haiccing/base-package-runtime/link' }, value: { uri } })
 
-// A parent: main, runtime, packages, links; its packages manifest (the store, the sources).
+// A parent: main, runtime, packages, links, avro (the links' and the
+// packages manifest's variants, as the runtime package lays them); its packages manifest (the store, the sources).
 async function parent (work, sources) {
   const src = mkdtempSync(join(tmpdir(), 'deploy-parent-'))
   try {
     for (const l of ['main', 'runtime', 'packages', 'links']) lj(join(src, l), 'atomic')
+    lj(join(src, 'avro'), 'non-atomic')
+    mkdirSync(join(src, 'avro', 'variants', 'packages'), { recursive: true })
+    writeFileSync(join(src, 'avro', 'variants', 'links.json'), JSON.stringify({ type: 'haiccing/base-package-runtime/link-index/record' }))
+    writeFileSync(join(src, 'avro', 'variants', 'packages', 'manifest.json'), JSON.stringify({ type: 'haiccing/base-package-boot/package-manifest/record' }))
     const { dir } = await build({ from: src, work, name: 'boot' })
     await place({ dir, store: join(work, 'packages'), sources, list: [] })
     return dir
@@ -57,10 +62,26 @@ function context (dir, backend, work) {
   const repo = openRepo(backend)
   const abs = p => (p.startsWith('/') ? p : `/${p}`)
   const edits = []
-  // the runtime's internal handler for a variant, standing in: kept
-  const variants = {}
+  // the runtime's internal handler for a link's structure, standing in: the
+  // variant and the shortcut written into the stored avro layer, one commit
+  const link = async (position, mrepo) => {
+    const c = await writer(backend).change('avro')
+    if (mrepo) {
+      await c.put(`/variants/${position}.json`, Buffer.from(JSON.stringify({ type: LINK_TYPE })))
+      await c.put(`/shortcuts/${position}.json`, Buffer.from(JSON.stringify({ mrepo })))
+    } else {
+      const there = []
+      for (const at of [`/variants/${position}.json`, `/shortcuts/${position}.json`]) if (await repo.find(`/avro${at}`) !== null) there.push(at)
+      if (!there.length) return
+      for (const at of there) c.remove(at)
+    }
+    await c.commit('link', { author: { name: 'test', email: 'test@localhost' } })
+  }
   const exec = {
-    runtime: { name: 'boot', uri: 'local/boot', dir, work, variants, variant: async (position, type) => { if (type) variants[position] = type; else delete variants[position] } },
+    runtime: { name: 'boot', uri: 'local/boot', dir, work, link },
+    // a URI read logically, as exec.xpath answers: the real query, an
+    // execution each read (the structure is read once an execution)
+    xpath: function (uri, opts) { return query({ ...this }, Array.isArray(uri) ? uri : [uri], { mode: 'logical', ...opts }) },
     // the tree itself, for a query
     node: uri => repo.node(abs(uri)),
     children: node => repo.children(node),
@@ -178,8 +199,10 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
     const host = join(work, 'mrepos', 'local', 'host')
     t.is(d, 'Deployed host as local/host, from haiccing/target.\n2 packages placed.\nIt has no runtime: none started.', 'what it says: the outcome first, its position as written at main, its unique URI, its package; then a fact a line')
     // what is local about it: its link, in the links layer's index, at its mount point
-    const linkOf = async at => (await links(repo)).find(l => l.mount === `main/${at}`)
-    const mainLinks = async () => (await links(repo)).filter(l => l.mount.startsWith('main/'))
+    const links = async () => linksOf(await latest(repo, LINKS))
+    const linkOf = async at => (await links()).find(l => l.mount === `main/${at}`)
+    const mainLinks = async () => (await links()).filter(l => l.mount.startsWith('main/'))
+    const structure = async at => [await repo.find(`/avro/variants/main/${at}.json`), await repo.find(`/avro/shortcuts/main/${at}.json`)].map(b => b && json(b))
     const linked = await linkOf('host')
     t.ok(existsSync(join(host, '.git')), 'placed by its unique URI, side by side with its parent: <work>/mrepos/local/host')
     t.absent(existsSync(join(dir, 'main')), 'nothing of it inside the parent\'s folder')
@@ -193,11 +216,10 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
     t.ok(await child.read('/runtime/.layer.json').then(() => true, () => false), 'the runtime layer itself is structure: from whichever package brings it')
     t.alike(linked.packages, ['haiccing/base', 'haiccing/target'], 'its packages, in order')
     t.is(statSync(join(work, 'packages', 'haiccing', 'base.bundle')).ino, statSync(join(host, 'packages', 'haiccing', 'base.bundle')).ino, 'each linked from the store')
-    const [shortcut] = json(await repo.read('/main/host/.shortcuts.json'))
-    t.alike([Object.keys(shortcut), shortcut.mrepo, /^[0-9a-f-]{36}$/.test(shortcut.link)], [['mrepo', 'link'], 'local/host', true], 'its shortcut, in main beside its node: a list, the mrepo linked there by its unique URI (in its parent\'s swarm) and the link\'s own key: what is needed to show it')
+    t.alike(await structure('host'), [{ type: LINK_TYPE }, { mrepo: 'local/host' }], 'its structure in the avro layer, by the runtime\'s internal handler: the variant at its mount point naming link, its shortcut beside it, the mrepo linked there by its unique URI (in its parent\'s swarm)')
+    t.absent(await repo.find('/main/host/.shortcuts.json'), 'no hidden .shortcuts.json in main')
     t.alike(json(await repo.read('/main/host/.node.json')), {}, 'its node, in main: an empty document')
-    t.alike(linked, { key: shortcut.link, uri: 'local/host', at: 'host', how: 'deployed', folder: '../local/host', package: 'haiccing/target', packages: linked.packages, layers: linked.layers, scripts: ['haiccing/target/hello'], mount: 'main/host' }, 'what is local to this machine about it, its link in the links layer\'s index, at its mount point, by the link\'s key: which mrepo, the position that links to it, how it came about, where it is (from this mrepo\'s folder), what it came from, the scripts placed; main replicates, this does not')
-    t.alike(exec.runtime.variants, { 'main/host': LINK_TYPE }, 'the variant at its mount point naming link, by the runtime\'s internal handler')
+    t.alike(linked, { uri: 'local/host', at: 'host', how: 'deployed', folder: '../local/host', package: 'haiccing/target', packages: linked.packages, layers: linked.layers, scripts: ['haiccing/target/hello'], mount: 'main/host' }, 'what is local to this machine about it, its link in the links layer\'s index, at its mount point, one link a mount: which mrepo, the position that links to it, how it came about, where it is (from this mrepo\'s folder), what it came from, the scripts placed; main replicates, this does not')
     t.is(readFileSync(join(work, 'scripts', 'haiccing', 'target', 'hello.haicc'), 'utf8'), 'crud/read .\n', 'in the work folder\'s scripts/, by package: <work>/scripts/<org>/<package>/<name>.haicc')
     const identity = await latest(child, IDENTITY)
     t.alike([identity.value, identity.topic, identity.headers, identity.offset === Date.parse(identity.timestamp)], [{ uri: 'local/host' }, '/runtime/identity', { valueType: 'haiccing/base-package-runtime/identity' }, true], 'its identity, in its own runtime layer: its topic\'s first record, its offset and timestamp the same time')
@@ -215,14 +237,12 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
     const r = await redeploy(exec, { uri: ['main', 'host'] })
     await commit()
     t.alike(r.split('\n').slice(0, 2), ['Torn down host (local/host): no runtime of it running, its folder removed, its link out.', 'Deployed host as local/host, from haiccing/target.'], 'redeployed, its package as recorded: torn down, then deployed, each said')
-    t.is(json(await repo.read('/main/host/.shortcuts.json'))[0].link, shortcut.link, 'the link keeps its key: the same link, its mrepo built again')
+    t.alike([await structure('host'), (await linkOf('host'))?.uri], [[{ type: LINK_TYPE }, { mrepo: 'local/host' }], 'local/host'], 'linked again: its structure and its link, its mrepo built again')
 
     // a runtime that does not stop (no socket, SIGTERM ignored): teardown ends it all the same
     const stubborn = spawn('sh', ['-c', 'trap "" TERM; while true; do sleep 1; done'], { stdio: 'ignore', detached: true })
-    const key = json(await repo.read('/main/host/.shortcuts.json'))[0].link
     const rec = await linkOf('host')
-    t.is(rec.key, key, 'its link by its key, at its mount')
-    const idx = await relink(repo, [{ key: 'main/host', value: { ...rec, runtime: { pid: stubborn.pid } } }])
+    const idx = relinked(await latest(repo, LINKS), [{ key: 'main/host', value: { ...rec, runtime: { pid: stubborn.pid } } }])
     exec.put(pathOf(LINKS, idx.offset), Buffer.from(JSON.stringify(idx)))
     await commit()
     exec.entries = []
@@ -231,7 +251,7 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
     t.is(exec.entries.find(e => e.event === 'runtime')?.line, `Its runtime stopped, pid ${stubborn.pid} (SIGKILL).`, 'and how, logged: the step that stopped it')
     await commit()
     t.absent(existsSync(host), 'removed')
-    t.alike([await repo.read('/main/host/.shortcuts.json').catch(() => null), await repo.read('/main/host/.node.json').catch(() => null), (await mainLinks()).length, exec.runtime.variants], [null, null, 0, {}], 'its shortcut and its node out of main, its link out of the index, its variant gone')
+    t.alike([await structure('host'), await repo.read('/main/host/.node.json').catch(() => null), (await mainLinks()).length], [[null, null], null, 0], 'its variant and its shortcut gone, its node out of main, its link out of the index')
     t.is(await teardown(exec, { uri: ['main', 'host'] }), 'host is not deployed: nothing torn down.', 'torn down again: idempotent, allowed')
     t.ok(existsSync(join(work, 'scripts', 'haiccing', 'target', 'hello.haicc')), 'the scripts placed stay: the install\'s')
     // the registry: the work folder's mrepos/, its folders by unique URI; nothing in main
@@ -243,12 +263,12 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
     // linked first, undone on a failure: nothing of it left, its link out again
     await t.exception(deploy(exec, { uri: ['main', 'x'], args: ['haiccing/none'] }), /not in the store nor the sources/)
     await commit()
-    t.alike([await repo.find('/main/x/.node.json'), await repo.find('/main/x/.shortcuts.json'), (await mainLinks()).length, exec.runtime.variants, existsSync(join(work, 'mrepos', 'local', 'x'))], [null, null, 0, {}, false], 'a deploy that failed: its link out again, its variant too, nothing built')
+    t.alike([await repo.find('/main/x/.node.json'), await structure('x'), (await mainLinks()).length, existsSync(join(work, 'mrepos', 'local', 'x'))], [null, [null, null], 0, false], 'a deploy that failed: its link out again, its variant and its shortcut too, nothing built')
     await t.exception(deploy(exec, { uri: ['main', '../x'], args: ['haiccing/target'] }), /bad segment/, 'no way up')
     await t.exception(deploy(exec, { uri: ['main', 'a/B'], args: ['haiccing/target'] }), /not canonical|not a position for an mrepo/, 'a name of lowercase letters, digits, hyphens')
     exec.put('/main/linked/.node.json', Buffer.from('{}\n'))
-    exec.put('/main/linked/.shortcuts.json', Buffer.from('[{"mrepo":"local/linked","link":"k-linked"}]\n'))
     await commit()
+    await exec.runtime.link('main/linked', 'local/linked')
     await t.exception(deploy(exec, { uri: ['main', 'linked/deeper'], args: ['haiccing/target'] }), /linked is a shortcut: a URI does not run through it/, 'below a shortcut: another mrepo\'s')
     // deeper below main: the node above it there first
     await t.exception(deploy(exec, { uri: ['main', 'swarms/swarm-1/peer-1'], args: ['haiccing/target'] }), /no node there: swarms\/swarm-1 \(crud\/create swarms\/swarm-1\)/, 'the node above it is there first')
@@ -272,9 +292,9 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
     t.is(n.split('\n')[0], 'Deployed swarms/swarm-1/peer-1 as swarm-1/peer-1, from haiccing/target.', 'deployed at swarms/<swarm>/<name>: its unique URI <swarm>/<name>, the swarm its position names')
     t.ok(existsSync(join(work, 'mrepos', 'swarm-1', 'peer-1', '.git')), 'placed by it: <work>/mrepos/swarm-1/peer-1')
     t.alike((await latest(openRepo(p2pgitBackend(join(work, 'mrepos', 'swarm-1', 'peer-1', '.git'), { fs })), IDENTITY)).value, { uri: 'swarm-1/peer-1' }, 'its identity')
-    const [ns] = json(await repo.read('/main/swarms/swarm-1/peer-1/.shortcuts.json'))
-    const nl = (await links(repo)).find(l => l.key === ns.link)
-    t.alike([ns.mrepo, nl.uri, nl.at, nl.folder], ['swarm-1/peer-1', 'swarm-1/peer-1', 'swarms/swarm-1/peer-1', '../swarm-1/peer-1'], 'its shortcut at that position, its link\'s record: the position, where it is')
+    const [, ns] = await structure('swarms/swarm-1/peer-1')
+    const nl = await linkOf('swarms/swarm-1/peer-1')
+    t.alike([ns.mrepo, nl.uri, nl.at, nl.folder], ['swarm-1/peer-1', 'swarm-1/peer-1', 'swarms/swarm-1/peer-1', '../swarm-1/peer-1'], 'its shortcut at that position, its link at its mount: the position, where it is')
     t.ok((await deploy(exec, { uri: ['main', 'swarms/swarm-1/peer-1'], args: ['haiccing/target'] })).endsWith('nothing done.'), 'again: deployed already')
     t.ok((await teardown(exec, { uri: ['main', 'swarms/swarm-1/peer-1'] })).startsWith('Torn down swarms/swarm-1/peer-1 (swarm-1/peer-1):'), 'torn down at its position')
     await commit()

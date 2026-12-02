@@ -49,8 +49,9 @@ it is that swarm's peer, `<swarm>/<name>` (`mrepos/swarm-1/peer-1`); a
 (`howtos/haiccing/base-package-crud/howto/query/boot`:
 `mrepos/haiccing/base-package-crud/howto/query/boot`). No unique URI is a
 prefix of another's: no mrepo's folder inside another's.
-The parent holds a node for it in its `main`, a shortcut: which mrepo,
-and the link's key, the variant there naming `link`; and the link in its
+The parent holds a node for it in its `main`; in its `avro` layer the
+variant there naming `link` and its shortcut, which mrepo (by the
+runtime's internal handler); and the link in its
 `links` layer's index, at its mount point (`main/<position>`): what this
 machine knows of it (where it is, the position that
 links to it, how it came about, its package, what runs it): the

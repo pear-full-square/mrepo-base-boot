@@ -15,15 +15,12 @@
 //             under the work folder's mrepos/: <work>/mrepos/<unique URI>
 //   folder    the same, relative to this mrepo's own folder
 //   node      its node's document, in main: main/<at>/.node.json
-//   links     its shortcuts, in main beside it: main/<at>/.shortcuts.json,
-//             a list; the child is one entry, { mrepo, link }: what is
-//             needed to show the link: which mrepo, and the link's key
 //   mount     its mount point, main/<at>: what its link is identified by
 //             in the links layer's index, where what is local to this
 //             machine about it is (where it is, the position that links
 //             to it, how it came about, the package it was deployed from,
 //             the packages placed, its layers, its runtime's process);
-//             main replicates, the index does not
+//             main replicates, the index does not; one link a mount
 //   mrepo     its unique URI, a path: from the nearest namespace node
 //             above it down to it. A swarm names its namespace by its own
 //             name (swarms/swarm-1 a swarm: swarms/swarm-1/peer-1 is
@@ -35,8 +32,8 @@
 //             (a how-to's host deploying a swarm: its swarm's peers in
 //             its namespace). None above it: in its parent's namespace
 //             (local/host). Two segments at least, the first never local
-//   recorded  its shortcut's entry and its link, as one record; null: not
-//             deployed
+//   recorded  its shortcut ({ mrepo }) and its link in the index at its
+//             mount, as one record; null: not deployed (no link there)
 //   exists    whether a node is there already without being this link:
 //             data in main at that position. The boot protocol cannot
 //             target that: refuse() throws then
@@ -47,13 +44,17 @@
 //             the install's registry; a plain folder in its place: in the
 //             way, said by the deploy)
 // A target is needed: main itself, or the root, is the mrepo, which one
-// cannot deploy or tear down. A position below a shortcut is another
-// mrepo's: refused.
+// cannot deploy or tear down. A position below a link is another mrepo's:
+// refused. What is at the position is read through exec.xpath, logically,
+// as every action reads (base-docs-xpath, "XPath everywhere, logically"):
+// a link above it (the walk stopped there), a link at it (its reference
+// with its shortcut), data there (a reference without one), or nothing;
+// the nodes' documents above it by their hidden names (exec.find).
 import { existsSync, readdirSync, statSync } from 'bare-fs'
 import { join, dirname, relative } from 'bare-path'
 import { segmented, joined, within, ROOT } from 'mycelium-uri'
-import { MREPOS } from 'mrepo-base-request'
-import { shortcutOf, shortcutsAt, linked, uriOf, namespaceOf, LOCAL, MAIN } from 'mrepo-base-xpath'
+import { MREPOS, latestOf } from 'mrepo-base-request'
+import { mountedAt, uriOf, namespaceOf, LINKS, LOCAL, MAIN } from 'mrepo-base-xpath'
 
 export const NODE = '.node.json'
 // What a node's document says it is: { "kind": "swarm" }, a swarm.
@@ -74,12 +75,16 @@ export async function child (exec, segments) {
   if (at === null) throw new Error(`not a position in main: ${uri} (main/<name>)`)
   const names = at.split('/')
   if (!names.every(n => NAME.test(n))) throw new Error(`not a position for an mrepo: ${at} (names of lowercase letters, digits, hyphens)`)
-  // the nodes above it, nearest first: none a shortcut; the nearest namespace
+  // what is at the position: through exec.xpath; a link above it, refused
+  const selected = await exec.xpath([MAIN, at])
+  const [there = null] = await selected.all()
+  const [through] = selected.stopped()
+  if (through) throw new Error(`${through.at} is a shortcut: a URI does not run through it (haicc ${through.at} ...)`)
+  // the nodes above it, nearest first: the nearest namespace
   let nsAt = null
   let kind = null
   for (let i = names.length - 1; i >= 1; i--) {
     const above = names.slice(0, i).join('/')
-    if ((await shortcutsAt(exec, above)).length) throw new Error(`${above} is a shortcut: a URI does not run through it (haicc ${above} ...)`)
     if (nsAt === null) {
       const doc = await exec.find(`main/${above}/${NODE}`)
       let value = null
@@ -131,8 +136,10 @@ export async function child (exec, segments) {
     if (other) throw prefix(mrepo, other)
     // (a folder in its place that holds no mrepo: in the way, said by the deploy)
   }
-  const shortcut = async () => (await shortcutsAt(exec, at)).find(l => l.mrepo === mrepo) ?? null
-  const exists = async () => (await exec.select(`main/${at}`)).length > 0 && !(await shortcut())
+  const mount = `${MAIN}/${at}`
+  // (a link there: its reference's shortcut; data there: none)
+  const shortcut = there?.shortcut ?? null
+  const exists = async () => there !== null && !shortcut
   exec.log('debug', 'child', `The child at ${at}: ${mrepo}, its folder ${placed}.`)
   return {
     name,
@@ -146,10 +153,9 @@ export async function child (exec, segments) {
     // (as its link's record says it: relative to this mrepo's own folder)
     folder: relative(dir, placed),
     node: `main/${at}/${NODE}`,
-    links: shortcutOf(at),
-    mount: `${MAIN}/${at}`,
+    mount,
     mrepo,
-    recorded: async () => { const l = await shortcut(); return l ? { ...l, ...(await linked(exec, l.link) ?? {}) } : null },
+    recorded: async () => (shortcut ? { mrepo: shortcut.mrepo, ...(mountedAt(await latestOf(exec, LINKS), mount) ?? {}) } : null),
     exists,
     free,
     refuse: async () => { if (await exists()) throw new Error(`${at} exists locally: the boot protocol cannot target it`) }
