@@ -144,8 +144,8 @@ export async function child (exec, segments) {
   return {
     name,
     at,
-    // the position above it is there (made first: crud/create)
-    above: async () => { if (!parentThere) throw new Error(`no node there: ${parent} (crud/create ${parent})`) },
+    // the position above it is there (made first, by what lays the structure)
+    above: async () => { if (!parentThere) throw new Error(`no node there: ${parent}`) },
     dir: placed,
     // (as its link's record says it: relative to this mrepo's own folder)
     folder: relative(dir, placed),

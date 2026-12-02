@@ -41,7 +41,8 @@ package: refused (`boot/redeploy` changes it).
 `deploy(exec, { uri, args })`: requested as `boot/deploy <name>
 <package>`. `uri` is the child's position as the form holds it,
 `["main", "<position>"]`: any position below `main`, `host` or
-`swarms/swarm-1/peer-1`; the node above it there already (`crud/create`).
+`swarms/swarm-1/peer-1`; the position above it there already (its
+folder, laid with the structure).
 
 ## Arguments
 
@@ -117,8 +118,7 @@ nothing of it inside this mrepo's folder.
 - Its unique URI a prefix of another's, or another's a prefix of its
   own (an mrepo's folder above it in `mrepos/`, or one below its place):
   `a unique URI is never a prefix of another's`. Nothing is built.
-- The node above it not there: `no node there: <above> (crud/create
-  <above>)`.
+- The position above it not there: `no node there: <above>`.
 - A position below a shortcut: `<above> is a shortcut: a URI does not
   run through it`.
 - No package: `missing argument: package`.
