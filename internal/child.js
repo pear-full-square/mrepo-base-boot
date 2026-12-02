@@ -24,8 +24,8 @@
 //             name (swarms/swarm-1 a swarm: swarms/swarm-1/peer-1 is
 //             swarm-1/peer-1); a howtos node is the root of one, the path
 //             below it the URI (howtos a howtos node:
-//             howtos/haiccing/base-package-crud/howto/query/boot is
-//             haiccing/base-package-crud/howto/query/boot). In the
+//             howtos/haiccing/base-package-crud/howto/notes/boot is
+//             haiccing/base-package-crud/howto/notes/boot). In the
 //             namespace this mrepo is in itself, when that is not local
 //             (a how-to's host deploying a swarm: its swarm's peers in
 //             its namespace). None above it: in its parent's namespace

@@ -151,8 +151,8 @@ nothing of it inside this mrepo's folder.
   (`swarms/swarm-1`, a swarm: `swarms/swarm-1/peer-1` is
   `swarm-1/peer-1`); a `howtos` node, `haiccing/base-package-howto/howtos`, is the root
   of one, the path below it the URI (`howtos`, one:
-  `howtos/haiccing/base-package-crud/howto/query/boot` is
-  `haiccing/base-package-crud/howto/query/boot`, a how-to's unique key
+  `howtos/haiccing/base-package-crud/howto/notes/boot` is
+  `haiccing/base-package-crud/howto/notes/boot`, a how-to's unique key
   and its mrepo's name). In the namespace of the mrepo that deploys it,
   when that is not `local` (a how-to's host deploying a swarm: its
   peers in the how-to's namespace). None above it: in its parent's
