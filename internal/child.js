@@ -107,7 +107,7 @@ export async function child (exec, segments) {
     // in this mrepo's own namespace, when it is in one
     const mine = namespaceOf(exec.runtime.uri)
     mrepo = [...(mine === LOCAL ? [] : [mine]), ...path].join('/')
-    if (!mrepo.includes('/')) throw new Error(`not a unique URI: ${mrepo} (a namespace and a name at least: ${kind} ${nsAt}, then a/b)`)
+    if (!mrepo.includes('/')) throw new Error(`not a unique URI: ${mrepo} (a namespace and a name at least: ${kind.split('/').pop()} ${nsAt}, then a/b)`)
   }
   // placed by its unique URI, side by side with the others under the work
   // folder's mrepos/ (beside its parent, where there is no work folder)
