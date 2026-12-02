@@ -12,7 +12,8 @@ folder, `<work>/mrepos/<unique URI>`.
 
 1. **Checked**: its position, its unique URI (never a prefix of
    another's), its place free.
-2. **Linked first**: its link at its mount point (its node; the variant
+2. **Linked first**: its link at its mount point (its folder in `main`,
+   kept by `.keep`; the variant
    there naming `link` and its shortcut, by the runtime's internal
    handler) and in the links layer's index (the helper, `relinked`)
    written in this mrepo and committed: from then on the child is known
@@ -79,7 +80,8 @@ back with the container package, when it is brought over.
 
 What it writes in the parent, first (step 2):
 
-- `main/<name>/.node.json`: the child's node, an empty document.
+- `main/<name>/.keep`: the child's position, its folder, kept by an
+  empty hidden file; no node document.
 - `avro/variants/main/<name>.json`: the variant at its mount point,
   `{ "type": "haiccing/base-package-runtime/link" }`, and beside it
   `avro/shortcuts/main/<name>.json`, its shortcut, `{ "mrepo" }`: which
@@ -136,17 +138,18 @@ nothing of it inside this mrepo's folder.
   structure.
   READMEs are never laid in.
 - The packages are linked individually into the child's `packages/`.
-- The child has no presence in the parent's `main` but its node: its
+- The child has no presence in the parent's `main` but its folder: its
   variant and its shortcut in the `avro` layer are all the parent holds
   of it as structure.
 - What is at its position is read through `exec.xpath`, logically, as
   every action reads: a link above it (refused), a link at it
   (deployed), data there (refused), or nothing.
 - The child's unique URI is a path, from the nearest node above it
-  whose document says it is a namespace down to it. A swarm,
-  `{"kind":"swarm"}`, names its namespace by its own name
+  that is a namespace by its kind, the type its variant names (each
+  position above read through `exec.xpath`), down to it. A swarm,
+  `haiccing/base-package-swarm/swarm`, names its namespace by its own name
   (`swarms/swarm-1`, a swarm: `swarms/swarm-1/peer-1` is
-  `swarm-1/peer-1`); a `howtos` node, `{"kind":"howtos"}`, is the root
+  `swarm-1/peer-1`); a `howtos` node, `haiccing/base-package-howto/howtos`, is the root
   of one, the path below it the URI (`howtos`, one:
   `howtos/haiccing/base-package-crud/howto/query/boot` is
   `haiccing/base-package-crud/howto/query/boot`, a how-to's unique key

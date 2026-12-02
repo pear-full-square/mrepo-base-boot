@@ -35,7 +35,7 @@ export async function deploy (exec, { uri, args = [] }) {
   // The store and the sources: the mapping the parent's packages manifest records.
   const { store, sources } = await origin(exec)
   // The link first, in this mrepo, committed: at its mount point (in
-  // main: its node; in the avro layer, the variant there naming link and
+  // main: its folder, kept by .keep; in the avro layer, the variant there naming link and
   // its shortcut, which mrepo, by the runtime's internal handler: the avro
   // layer closed to requests), and the links' index updated by its helper
   // (relinked on its latest, read through exec.xpath: the link with its
@@ -49,14 +49,14 @@ export async function deploy (exec, { uri, args = [] }) {
   const record = { uri: c.mrepo, at: c.at, how: 'deployed', folder: c.folder, package: target }
   const indexed = async value => { const rec = relinked(await latestOf(exec, LINKS), [{ key: mount, value }]); exec.put(pathOf(LINKS, rec.offset), Buffer.from(JSON.stringify(rec) + '\n')) }
   const write = () => indexed(record)
-  exec.put(c.node, Buffer.from('{}\n'))
+  exec.put(c.keep, Buffer.alloc(0))
   await write()
   await exec.runtime.link(mount, c.mrepo)
   await exec.commit?.('linked')
   // Undone on a failure: the link out again, committed (what was built: its
   // own undoing, below).
   const unlink = async () => {
-    exec.remove(c.node)
+    exec.remove(c.keep)
     await indexed(null)
     await exec.runtime.link(mount, null)
     await exec.commit?.('unlinked')

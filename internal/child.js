@@ -1,20 +1,17 @@
 // child(exec, uri): the child mrepo a boot action names; shared by the
 // actions (not documented: a helper). Async: a position's meaning comes
-// from the documents of the nodes above it.
+// from the structure of the nodes above it (their variants).
 //   uri       the request's, its segments: ['main', '<position>'], any
 //             position below main, a target needed
 //   at        its position as written at main: <name>, a/b/<name>
 //             (the node above it there already: above() throws when not)
 //   name      its own name: the last of its position
-//   nsAt      the nearest node above it whose document says it is a
-//             namespace ({ "kind": "swarm" }, { "kind": "howtos" }); null:
-//             none
-//   swarmAt   the same, when that namespace is a swarm; null otherwise
-//   kind      that node's kind; null: none
 //   dir       its folder: by its unique URI, side by side with the others
 //             under the work folder's mrepos/: <work>/mrepos/<unique URI>
 //   folder    the same, relative to this mrepo's own folder
-//   node      its node's document, in main: main/<at>/.node.json
+//   keep      the empty hidden file that keeps its folder in main (its
+//             position, a folder: base-docs-package, mrepo/main):
+//             main/<at>/.keep
 //   mount     its mount point, main/<at>: what its link is identified by
 //             in the links layer's index, where what is local to this
 //             machine about it is (where it is, the position that links
@@ -22,7 +19,8 @@
 //             the packages placed, its layers, its runtime's process);
 //             main replicates, the index does not; one link a mount
 //   mrepo     its unique URI, a path: from the nearest namespace node
-//             above it down to it. A swarm names its namespace by its own
+//             above it down to it, a namespace by its kind, the type its
+//             variant names (a swarm's, a howtos node's). A swarm names its namespace by its own
 //             name (swarms/swarm-1 a swarm: swarms/swarm-1/peer-1 is
 //             swarm-1/peer-1); a howtos node is the root of one, the path
 //             below it the URI (howtos a howtos node:
@@ -51,22 +49,24 @@
 // as every action reads (base-docs-xpath, "XPath everywhere, logically"):
 // a link above it (the walk stopped there), a link at it (its reference
 // with its shortcut), data there (a reference without one), or nothing;
-// the nodes' documents above it by their hidden names (exec.find).
+// each position above it, nearest first, the same way, its reference's
+// variant its kind, until a namespace.
 import { existsSync, readdirSync, statSync } from 'bare-fs'
 import { join, dirname, relative } from 'bare-path'
 import { segmented, joined, within, ROOT } from 'mycelium-uri'
 import { MREPOS, latestOf } from 'mrepo-base-request'
 import { mountedAt, uriOf, namespaceOf, LINKS, LOCAL, MAIN } from 'mrepo-base-xpath'
 
-export const NODE = '.node.json'
-// What a node's document says it is: { "kind": "swarm" }, a swarm.
-export const KIND = 'kind'
-export const SWARM = 'swarm'
-// The kinds that make a node a namespace, the root of unique URIs: by
-// whether its own name is the namespace's first segment (a swarm's) or
-// the path below it is the URI on its own (a how-to's unique key).
-export const HOWTOS = 'howtos'
-export const NAMESPACES = { [SWARM]: true, [HOWTOS]: false }
+// The empty hidden file that keeps a position's folder in git.
+const KEEP = '.keep'
+// The kinds that make a node a namespace, the root of unique URIs, by the
+// type its variant names (base-docs-haicc, "kind"; each declared when its
+// package is brought over): by whether its own name is the namespace's
+// first segment (a swarm's) or the path below it is the URI on its own
+// (a how-to's unique key).
+const SWARM = 'haiccing/base-package-swarm/swarm'
+const HOWTOS = 'haiccing/base-package-howto/howtos'
+const NAMESPACES = { [SWARM]: true, [HOWTOS]: false }
 const NAME = /^[a-z][a-z0-9-]*$/
 
 export async function child (exec, segments) {
@@ -82,18 +82,16 @@ export async function child (exec, segments) {
   const [there = null] = await selected.all()
   const [through] = selected.stopped()
   if (through) throw new Error(`${through.at} is a shortcut: a URI does not run through it (haicc ${through.at} ...)`)
-  // the nodes above it, nearest first: the nearest namespace
+  // the positions above it, nearest first, through exec.xpath: the parent
+  // there (a position: its folder), the nearest namespace by its variant
   let nsAt = null
   let kind = null
-  for (let i = names.length - 1; i >= 1; i--) {
+  let parentThere = names.length === 1
+  for (let i = names.length - 1; i >= 1 && nsAt === null; i--) {
     const above = names.slice(0, i).join('/')
-    if (nsAt === null) {
-      const doc = await exec.find(`main/${above}/${NODE}`)
-      let value = null
-      // catch: a document that is no JSON says nothing about its kind
-      try { value = doc === null ? null : JSON.parse(doc.toString()) } catch {}
-      if (value && Object.hasOwn(NAMESPACES, value[KIND])) { nsAt = above; kind = value[KIND] }
-    }
+    const [ref = null] = await (await exec.xpath([MAIN, above])).all()
+    if (i === names.length - 1) parentThere = ref !== null
+    if (ref && Object.hasOwn(NAMESPACES, ref.variant)) { nsAt = above; kind = ref.variant }
   }
   const name = names.at(-1)
   const parent = names.length > 1 ? names.slice(0, -1).join('/') : null
@@ -146,15 +144,12 @@ export async function child (exec, segments) {
   return {
     name,
     at,
-    // the node above it is there (made first: crud/create)
-    above: async () => { if (parent && await exec.find(`main/${parent}/${NODE}`) === null) throw new Error(`no node there: ${parent} (crud/create ${parent})`) },
-    nsAt,
-    kind,
-    swarmAt: kind === SWARM ? nsAt : null,
+    // the position above it is there (made first: crud/create)
+    above: async () => { if (!parentThere) throw new Error(`no node there: ${parent} (crud/create ${parent})`) },
     dir: placed,
     // (as its link's record says it: relative to this mrepo's own folder)
     folder: relative(dir, placed),
-    node: `main/${at}/${NODE}`,
+    keep: `main/${at}/${KEEP}`,
     mount,
     mrepo,
     recorded: async () => (shortcut ? { mrepo: shortcut.mrepo, ...(mountedAt(await latestOf(exec, LINKS), mount) ?? {}) } : null),

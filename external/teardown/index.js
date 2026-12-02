@@ -27,11 +27,11 @@ export async function teardown (exec, { uri }) {
   if (d && !d.ok) throw new Error(`not torn down: ${c.at}: its ${d.error}`)
   const stopped = await exec.step('runtime', r => (r ? `Its runtime stopped, pid ${r.pid} (${r.how}).` : 'No runtime of it running.'), () => stop({ repo: c.dir, pid: recorded.runtime?.pid }))
   await exec.step('folder', `Its folder removed: ${c.dir}.`, async () => rmSync(c.dir, { recursive: true, force: true }))
-  // its link at its mount point (the node it was made at; its variant and
+  // its link at its mount point (its folder, .keep; its variant and
   // its shortcut, by the runtime's internal handler) and in the links'
   // index (the helper, by its mount point, on its latest read through
   // exec.xpath)
-  exec.remove(c.node)
+  exec.remove(c.keep)
   const rec = relinked(await latestOf(exec, LINKS), [{ key: c.mount, value: null }])
   exec.put(pathOf(LINKS, rec.offset), Buffer.from(JSON.stringify(rec) + '\n'))
   await exec.runtime.link(c.mount, null)

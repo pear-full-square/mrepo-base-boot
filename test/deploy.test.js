@@ -17,6 +17,9 @@ import { spawn, spawnSync } from 'bare-subprocess'
 import process from 'bare-process'
 import { build, deploy, teardown, redeploy, place, parseSource, lay, fetch } from '../index.js'
 
+// the two namespace kinds, by their types (base-docs-haicc, "kind")
+const SWARM = 'haiccing/base-package-swarm/swarm'
+const HOWTOS = 'haiccing/base-package-howto/howtos'
 const lj = (dir, mode) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, '.layer.json'), JSON.stringify({ mode, description: 'test' })) }
 const sha256 = b => crypto.createHash('sha256').update(b).digest('hex')
 const json = b => JSON.parse(b.toString())
@@ -203,6 +206,8 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
     const links = async () => linksOf(await latest(repo, LINKS))
     const linkOf = async at => (await links()).find(l => l.mount === `main/${at}`)
     const mainLinks = async () => (await links()).filter(l => l.mount.startsWith('main/'))
+    // a node's kind: its variant in the avro layer and its folder (.keep), as the stand-in writes any layer
+    const kinded = (at, type) => { exec.put(`/main/${at}/.keep`, Buffer.alloc(0)); exec.put(`/avro/variants/main/${at}.json`, Buffer.from(JSON.stringify({ type }))) }
     const structure = async at => [await repo.find(`/avro/variants/main/${at}.json`), await repo.find(`/avro/shortcuts/main/${at}.json`)].map(b => b && json(b))
     const linked = await linkOf('host')
     t.ok(existsSync(join(host, '.git')), 'placed by its unique URI, side by side with its parent: <work>/mrepos/local/host')
@@ -219,7 +224,7 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
     t.is(statSync(join(work, 'packages', 'haiccing', 'base.bundle')).ino, statSync(join(host, 'packages', 'haiccing', 'base.bundle')).ino, 'each linked from the store')
     t.alike(await structure('host'), [{ type: LINK_TYPE }, { mrepo: 'local/host' }], 'its structure in the avro layer, by the runtime\'s internal handler: the variant at its mount point naming link, its shortcut beside it, the mrepo linked there by its unique URI (in its parent\'s swarm)')
     t.absent(await repo.find('/main/host/.shortcuts.json'), 'no hidden .shortcuts.json in main')
-    t.alike(json(await repo.read('/main/host/.node.json')), {}, 'its node, in main: an empty document')
+    t.alike([(await repo.read('/main/host/.keep')).length, await repo.find('/main/host/.node.json')], [0, null], 'its position in main: its folder, kept by an empty .keep; no node document')
     t.alike(linked, { uri: 'local/host', at: 'host', how: 'deployed', folder: '../local/host', package: 'haiccing/target', packages: linked.packages, layers: linked.layers, scripts: ['haiccing/target/hello'], mount: 'main/host' }, 'what is local to this machine about it, its link in the links layer\'s index, at its mount point, one link a mount: which mrepo, the position that links to it, how it came about, where it is (from this mrepo\'s folder), what it came from, the scripts placed; main replicates, this does not')
     t.is(readFileSync(join(work, 'scripts', 'haiccing', 'target', 'hello.haicc'), 'utf8'), 'crud/read .\n', 'in the work folder\'s scripts/, by package: <work>/scripts/<org>/<package>/<name>.haicc')
     const identity = await latest(child, IDENTITY)
@@ -252,7 +257,7 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
     t.is(exec.entries.find(e => e.event === 'runtime')?.line, `Its runtime stopped, pid ${stubborn.pid} (SIGKILL).`, 'and how, logged: the step that stopped it')
     await commit()
     t.absent(existsSync(host), 'removed')
-    t.alike([await structure('host'), await repo.read('/main/host/.node.json').catch(() => null), (await mainLinks()).length], [[null, null], null, 0], 'its variant and its shortcut gone, its node out of main, its link out of the index')
+    t.alike([await structure('host'), await repo.find('/main/host/.keep'), (await mainLinks()).length], [[null, null], null, 0], 'its variant and its shortcut gone, its folder out of main, its link out of the index')
     t.is(await teardown(exec, { uri: ['main', 'host'] }), 'host is not deployed: nothing torn down.', 'torn down again: idempotent, allowed')
     t.ok(existsSync(join(work, 'scripts', 'haiccing', 'target', 'hello.haicc')), 'the scripts placed stay: the install\'s')
     // the registry: the work folder's mrepos/, its folders by unique URI; nothing in main
@@ -264,10 +269,10 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
     // linked first, undone on a failure: nothing of it left, its link out again
     await t.exception(deploy(exec, { uri: ['main', 'x'], args: ['haiccing/none'] }), /not in the store nor the sources/)
     await commit()
-    t.alike([await repo.find('/main/x/.node.json'), await structure('x'), (await mainLinks()).length, existsSync(join(work, 'mrepos', 'local', 'x'))], [null, [null, null], 0, false], 'a deploy that failed: its link out again, its variant and its shortcut too, nothing built')
+    t.alike([await repo.find('/main/x/.keep'), await structure('x'), (await mainLinks()).length, existsSync(join(work, 'mrepos', 'local', 'x'))], [null, [null, null], 0, false], 'a deploy that failed: its link out again, its variant and its shortcut too, nothing built')
     await t.exception(deploy(exec, { uri: ['main', '../x'], args: ['haiccing/target'] }), /bad segment/, 'no way up')
     await t.exception(deploy(exec, { uri: ['main', 'a/B'], args: ['haiccing/target'] }), /not canonical|not a position for an mrepo/, 'a name of lowercase letters, digits, hyphens')
-    exec.put('/main/linked/.node.json', Buffer.from('{}\n'))
+    exec.put('/main/linked/.keep', Buffer.alloc(0))
     await commit()
     await exec.runtime.link('main/linked', 'local/linked')
     await t.exception(deploy(exec, { uri: ['main', 'linked/deeper'], args: ['haiccing/target'] }), /linked is a shortcut: a URI does not run through it/, 'below a shortcut: another mrepo\'s')
@@ -275,7 +280,7 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
     await t.exception(deploy(exec, { uri: ['main', 'swarms/swarm-1/peer-1'], args: ['haiccing/target'] }), /no node there: swarms\/swarm-1 \(crud\/create swarms\/swarm-1\)/, 'the node above it is there first')
     t.absent(existsSync(join(work, 'mrepos', 'swarm-1')), 'nothing built')
     exec.put('/main/swarms/.node.json', Buffer.from('{}\n'))
-    exec.put('/main/swarms/local/.node.json', Buffer.from('{"kind":"swarm"}\n'))
+    kinded('swarms/local', SWARM)
     exec.put('/main/plain/.node.json', Buffer.from('{}\n'))
     await commit()
     await t.exception(deploy(exec, { uri: ['main', 'swarms/local/peer-1'], args: ['haiccing/target'] }), /not a swarm: local/, 'local is the swarm of what is in none')
@@ -285,8 +290,8 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
     t.is(p.split('\n')[0], 'Deployed plain/peer-0 as local/peer-0, from haiccing/target.', 'deeper, no swarm above it: in its parent\'s swarm, local')
     t.ok((await teardown(exec, { uri: ['main', 'plain/peer-0'] })).startsWith('Torn down plain/peer-0 (local/peer-0):'))
     await commit()
-    // a swarm's peer: the nearest node above it whose document says it is a swarm names the swarm
-    exec.put('/main/swarms/swarm-1/.node.json', Buffer.from('{"kind":"swarm"}\n'))
+    // a swarm's peer: the nearest node above it whose variant names a swarm's type names the swarm
+    kinded('swarms/swarm-1', SWARM)
     await commit()
     const n = await deploy(exec, { uri: ['main', 'swarms/swarm-1/peer-1'], args: ['haiccing/target'] })
     await commit()
@@ -299,9 +304,9 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
     t.ok((await deploy(exec, { uri: ['main', 'swarms/swarm-1/peer-1'], args: ['haiccing/target'] })).endsWith('nothing done.'), 'again: deployed already')
     t.ok((await teardown(exec, { uri: ['main', 'swarms/swarm-1/peer-1'] })).startsWith('Torn down swarms/swarm-1/peer-1 (swarm-1/peer-1):'), 'torn down at its position')
     await commit()
-    t.alike([existsSync(join(work, 'mrepos', 'swarm-1', 'peer-1')), await repo.find('/main/swarms/swarm-1/peer-1/.node.json'), json(await repo.read('/main/swarms/swarm-1/.node.json'))], [false, null, { kind: 'swarm' }], 'gone, its swarm\'s node left')
+    t.alike([existsSync(join(work, 'mrepos', 'swarm-1', 'peer-1')), await repo.find('/main/swarms/swarm-1/peer-1/.keep'), (await structure('swarms/swarm-1'))[0]], [false, null, { type: SWARM }], 'gone, its swarm\'s node left (its variant)')
     // a howtos node: the root of a namespace, the path below it the unique URI
-    exec.put('/main/howtos/.node.json', Buffer.from('{"kind":"howtos"}\n'))
+    kinded('howtos', HOWTOS)
     for (const p of ['haiccing', 'haiccing/base-package-crud', 'haiccing/base-package-crud/howto', 'haiccing/base-package-crud/howto/query']) exec.put(`/main/howtos/${p}/.node.json`, Buffer.from('{}\n'))
     await commit()
     const h = await deploy(exec, { uri: ['main', 'howtos/haiccing/base-package-crud/howto/query/boot'], args: ['haiccing/target'] })
@@ -313,13 +318,13 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
     // the rule: a unique URI never a prefix of another's
     await t.exception(deploy(exec, { uri: ['main', 'howtos/haiccing/base-package-crud/howto'], args: ['haiccing/target'] }), /exists locally/, 'a namespace\'s node: data, no target')
     exec.put('/main/plain2/.node.json', Buffer.from('{}\n'))
-    exec.put('/main/plain2/q/.node.json', Buffer.from('{"kind":"howtos"}\n'))
+    kinded('plain2/q', HOWTOS)
     exec.put('/main/plain2/q/haiccing/.node.json', Buffer.from('{}\n'))
     exec.put('/main/plain2/q/haiccing/base-package-crud/.node.json', Buffer.from('{}\n'))
     exec.put('/main/plain2/q/haiccing/base-package-crud/howto/.node.json', Buffer.from('{}\n'))
     exec.put('/main/plain2/q/haiccing/base-package-crud/howto/query/.node.json', Buffer.from('{}\n'))
     exec.put('/main/plain2/q/haiccing/base-package-crud/howto/query/boot/.node.json', Buffer.from('{}\n'))
-    exec.put('/main/other/.node.json', Buffer.from('{"kind":"howtos"}\n'))
+    kinded('other', HOWTOS)
     exec.put('/main/other/haiccing/.node.json', Buffer.from('{}\n'))
     exec.put('/main/plain2/q/local/.node.json', Buffer.from('{}\n'))
     await commit()
@@ -333,7 +338,7 @@ test('deploy from a target package\'s list, linked first, placed by its unique U
     t.absent(existsSync(join(work, 'mrepos', ...HOWTO.split('/'), 'boot')), 'its folder gone')
     // a swarm in a how-to's namespace: in it, the swarm's name behind it
     const inner = { ...exec, runtime: { ...exec.runtime, uri: HOWTO + '/host' } }
-    exec.put('/main/swarms/swarm-2/.node.json', Buffer.from('{"kind":"swarm"}\n'))
+    kinded('swarms/swarm-2', SWARM)
     await commit()
     const s2 = await deploy(inner, { uri: ['main', 'swarms/swarm-2/peer-1'], args: ['haiccing/target'] })
     await commit()
