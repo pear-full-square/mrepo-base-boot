@@ -33,7 +33,9 @@
 //             its namespace). None above it: in its parent's namespace
 //             (local/host). Two segments at least, the first never local
 //   recorded  its shortcut ({ mrepo }) and its link in the index at its
-//             mount, as one record; null: not deployed (no link there)
+//             mount, as one record; null: not deployed (no link there).
+//             The happy path: a link's structure there without its link
+//             in the index counts as deployed (its mrepo alone)
 //   exists    whether a node is there already without being this link:
 //             data in main at that position. The boot protocol cannot
 //             target that: refuse() throws then

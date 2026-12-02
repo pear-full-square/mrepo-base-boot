@@ -79,8 +79,9 @@ function context (dir, backend, work) {
   }
   const exec = {
     runtime: { name: 'boot', uri: 'local/boot', dir, work, link },
-    // a URI read logically, as exec.xpath answers: the real query, an
-    // execution each read (the structure is read once an execution)
+    // a URI read logically, as exec.xpath answers: the real query, its
+    // structure read once a call here (an execution reads it once: the
+    // real path is the boot test's)
     xpath: function (uri, opts) { return query({ ...this }, Array.isArray(uri) ? uri : [uri], { mode: 'logical', ...opts }) },
     // the tree itself, for a query
     node: uri => repo.node(abs(uri)),
